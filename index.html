@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Arşivim">
+<meta name="theme-color" content="#111111">
+<title>Arşivim</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#111;color:#eee;font:16px -apple-system,system-ui,sans-serif;padding:env(safe-area-inset-top) 0 calc(64px + env(safe-area-inset-bottom))}
+header{display:flex;justify-content:space-between;align-items:center;padding:12px 16px 4px}
+h1{margin:0;font-size:24px}button,input{font:inherit}
+.ic{background:none;border:0;color:#eee;font-size:22px}
+#seg{display:flex;gap:6px;padding:8px 16px}
+#seg b,.pill{flex:1;text-align:center;padding:8px 4px;border-radius:10px;background:#222;font-weight:500;font-size:14px;border:0;color:#eee}
+#seg b.on,.pill.on{background:#e50914}
+main{padding:0 16px}
+form{display:flex;gap:8px;margin:8px 0 14px}
+input{flex:1;padding:10px;border-radius:10px;border:1px solid #333;background:#1c1c1e;color:#eee;width:100%}
+form button,.btn{padding:10px 14px;border-radius:10px;border:0;background:#e50914;color:#fff;font-weight:600}
+.g{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.cd img{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:8px;background:#222}
+.t{font-size:13px;margin-top:4px;line-height:1.2}.s{font-size:12px;color:#999;margin-top:2px}
+.e{color:#888;text-align:center;margin:30px 0}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#1c1c1ee6;backdrop-filter:blur(12px);padding:8px 0 calc(8px + env(safe-area-inset-bottom));border-top:1px solid #333}
+nav b{flex:1;text-align:center;font-size:12px;color:#888;font-weight:500}nav b.on{color:#fff}
+#sheet{display:none;position:fixed;inset:0;background:#000c;z-index:9;overflow:auto}
+#sheet.o{display:block}
+.bx{background:#1c1c1e;margin:calc(20px + env(safe-area-inset-top)) 10px 20px;border-radius:16px;padding:16px;position:relative}
+.cl{position:absolute;right:10px;top:8px;background:none;border:0;color:#aaa;font-size:22px}
+.bx>img{width:45%;border-radius:10px;display:block;margin:6px auto 12px}
+.bx h2{margin:0 0 6px;font-size:20px}.bx small{color:#999;font-weight:400}
+.bx p{font-size:14px;line-height:1.45;color:#ccc}
+.row{display:flex;gap:8px;margin:10px 0;flex-wrap:wrap}.row>*{flex:1}
+.rec{display:flex;gap:10px;overflow-x:auto;padding-bottom:8px}.rec .cd{flex:0 0 28%}
+</style></head><body>
+<header><h1 id="h"></h1><button class="ic" onclick="setg()">⚙︎</button></header>
+<div id="seg"></div><main id="m"></main>
+<nav>
+<b data-c="film" onclick="go2('film')">🎬<br>Filmler</b>
+<b data-c="book" onclick="go2('book')">📚<br>Kitaplar</b>
+<b data-c="game" onclick="go2('game')">🎮<br>Oyunlar</b>
+</nav>
+<div id="sheet"></div>
+<script>
+const $=s=>document.querySelector(s);
+const E=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const C={film:{n:'Filmler',e:'🎬',todo:'İzlenecek',done:'İzlendi'},book:{n:'Kitaplar',e:'📚',todo:'Okunacak',done:'Okundu'},game:{n:'Oyunlar',e:'🎮',todo:'Oynanacak',done:'Oynandı'}};
+const ld=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
+let D=ld('d',[]),K=ld('k',{}),cat='film',tab='todo',CUR=null,RES={};
+const save=()=>{try{localStorage.setItem('d',JSON.stringify(D))}catch(e){}};
+const j=async u=>{const r=await fetch(u);if(!r.ok)throw Error(r.status);return r.json()};
+const T='https://api.themoviedb.org/3',IM='https://image.tmdb.org/t/p/w342',PL='platforms=187,18,16';
+const fm=m=>({id:'film_'+m.id,c:'film',t:m.title,y:(m.release_date||'').slice(0,4),p:m.poster_path?IM+m.poster_path:'',o:m.overview,lang:m.original_language});
+const bk=v=>{const i=v.volumeInfo;return{id:'book_'+v.id,c:'book',t:i.title,y:(i.publishedDate||'').slice(0,4),p:(i.imageLinks?.thumbnail||'').replace('http:','https:'),o:i.description||'',x:'Yazar: '+(i.authors||['?']).join(', '),r:i.averageRating||'',g:i.categories?.[0]||'',a:i.authors?.[0]||'',f:1}};
+const gm=g=>({id:'game_'+g.id,c:'game',t:g.name,y:(g.released||'').slice(0,4),p:g.background_image||'',r:g.rating||'',k:(g.genres||[]).map(a=>a.name).join(', '),gid:g.genres?.[0]?.id});
+const S={
+film:async q=>(await j(`${T}/search/movie?api_key=${K.tmdb}&language=tr-TR&query=${encodeURIComponent(q)}`)).results.map(fm),
+book:async q=>((await j(`https://www.googleapis.com/books/v1/volumes?maxResults=20&q=${encodeURIComponent(q)}`)).items||[]).map(bk),
+game:async q=>(await j(`https://api.rawg.io/api/games?key=${K.rawg}&search=${encodeURIComponent(q)}&${PL}&page_size=20`)).results.map(gm)};
+const reg=R=>{R.forEach(x=>{if(!RES[x.id])RES[x.id]=x});return R.map(x=>RES[x.id])};
+
+function go2(c){cat=c;tab='todo';r()}
+function r(){
+$('#h').textContent=C[cat].e+' '+C[cat].n;
+document.querySelectorAll('nav b').forEach(b=>b.classList.toggle('on',b.dataset.c==cat));
+$('#seg').innerHTML=['todo','done','ara'].map(t=>`<b class="${tab==t?'on':''}" onclick="tab='${t}';r()">${t=='ara'?'🔍 Ara':C[cat][t]}</b>`).join('');
+if(tab=='ara'){$('#m').innerHTML=`<form onsubmit="srch(event)"><input id="q" placeholder="${C[cat].n} ara…" enterkeyhint="search"><button>Ara</button></form><div id="res"></div>`;return}
+const L=D.filter(x=>x.c==cat&&x.s==tab);
+$('#m').innerHTML=L.length?`<div class="g">${L.map(card).join('')}</div>`:'<p class="e">Burası boş. “Ara” sekmesinden ekleyin.</p>'}
+const card=x=>`<div class="cd" onclick="det('${x.id}')"><img src="${E(x.p)}" loading="lazy" alt=""><div class="t">${E(x.t)}</div><div class="s">${E(x.y)} ${x.r?'⭐'+x.r:''}${x.l==2?' ❤️':x.l==1?' 👍':''}</div></div>`;
+
+async function srch(e){e.preventDefault();const q=$('#q').value.trim();if(!q)return;
+$('#res').innerHTML='<p class="e">Aranıyor…</p>';
+try{const R=reg(await S[cat](q));$('#res').innerHTML=R.length?`<div class="g">${R.map(card).join('')}</div>`:'<p class="e">Sonuç yok.</p>'}
+catch(err){$('#res').innerHTML='<p class="e">Hata. ⚙︎ ayarlardan API anahtarını kontrol edin.</p>'}}
+
+async function full(x){if(x.f)return;x.f=1;try{
+if(x.c=='film'){const d=await j(`${T}/movie/${x.id.slice(5)}?api_key=${K.tmdb}&language=tr-TR&append_to_response=credits,external_ids`);
+x.x='Yönetmen: '+(d.credits.crew.find(a=>a.job=='Director')?.name||'?')+'\nOyuncular: '+d.credits.cast.slice(0,6).map(a=>a.name).join(', ');
+x.o=d.overview||x.o;x.k=d.genres.map(g=>g.name).join(', ');
+const im=d.external_ids.imdb_id;if(im&&K.omdb){const o=await j(`https://www.omdbapi.com/?apikey=${K.omdb}&i=${im}`);if(o.imdbRating&&o.imdbRating!='N/A')x.r=o.imdbRating}}
+if(x.c=='game'){const d=await j(`https://api.rawg.io/api/games/${x.id.slice(5)}?key=${K.rawg}`);x.o=d.description_raw;x.gid=d.genres?.[0]?.id;
+x.x='Geliştirici: '+(d.developers||[]).map(a=>a.name).join(', ')+'\nPlatform: '+(d.platforms||[]).map(a=>a.platform.name).filter(n=>/PlayStation/.test(n)).join(', ')+(d.metacritic?'\nMetacritic: '+d.metacritic:'')}
+}catch(e){x.f=0}}
+
+async function det(id){CUR=D.find(a=>a.id==id)||RES[id];sh();await full(CUR);if(CUR.s)save();sh();if(CUR.l==2)rec(CUR)}
+function sh(){const x=CUR,sv=x.s;
+$('#sheet').innerHTML=`<div class="bx"><button class="cl" onclick="cls()">✕</button><img src="${E(x.p)}" alt="">
+<h2>${E(x.t)} <small>${E(x.y)}</small></h2>
+<div class="s">${x.r?'⭐ '+x.r+(x.c=='film'?' IMDb':''):''} ${E(x.k||x.g||'')}</div>
+<p>${E(x.x||'').replace(/\n/g,'<br>')}</p><p>${E((x.o||'').replace(/<[^>]*>/g,'').slice(0,900))}</p>
+<div class="row"><button class="pill ${sv=='todo'?'on':''}" onclick="st('todo')">+ ${C[x.c].todo}</button><button class="pill ${sv=='done'?'on':''}" onclick="st('done')">✓ ${C[x.c].done}</button></div>
+${sv=='done'?`<div class="row"><button class="pill ${x.l==1?'on':''}" onclick="lk(1)">👍 Beğendim</button><button class="pill ${x.l==2?'on':''}" onclick="lk(2)">❤️ Çok beğendim</button></div>`:''}
+${sv?'<div class="row"><button class="pill" onclick="del()">Listeden sil</button></div>':''}
+<div id="rec"></div></div>`;$('#sheet').classList.add('o')}
+function cls(){$('#sheet').classList.remove('o');r()}
+function st(s){if(!D.includes(CUR))D.push(CUR);CUR.s=s;if(s=='todo')CUR.l=0;save();sh()}
+function lk(n){CUR.l=CUR.l==n?0:n;save();sh();if(CUR.l==2)rec(CUR)}
+function del(){D=D.filter(a=>a!=CUR);delete CUR.s;CUR.l=0;save();cls()}
+
+async function rec(x){const el=$('#rec');el.innerHTML='<p class="e">Benzer öneriler aranıyor…</p>';
+try{let R=[];
+if(x.c=='film'){const id=x.id.slice(5),a=await Promise.all(['recommendations','similar'].map(p=>j(`${T}/movie/${id}/${p}?api_key=${K.tmdb}&language=tr-TR`)));
+R=a.flatMap(d=>d.results).filter(m=>m.original_language!='en'&&m.poster_path).map(fm)}
+if(x.c=='book'){const q=x.g?`subject:"${x.g}"`:`inauthor:"${x.a}"`;R=((await j(`https://www.googleapis.com/books/v1/volumes?maxResults=15&q=${encodeURIComponent(q)}`)).items||[]).map(bk)}
+if(x.c=='game'&&x.gid)R=(await j(`https://api.rawg.io/api/games?key=${K.rawg}&genres=${x.gid}&${PL}&ordering=-rating&page_size=15`)).results.map(gm);
+const seen=new Set([x.id,...D.map(a=>a.id)]);R=reg(R.filter(m=>m.p&&!seen.has(m.id)&&seen.add(m.id))).slice(0,12);
+el.innerHTML=R.length?`<h3>Sana benzer öneriler</h3><div class="rec">${R.map(card).join('')}</div>`:''}
+catch(e){el.innerHTML=''}}
+
+function setg(){$('#sheet').innerHTML=`<div class="bx"><button class="cl" onclick="cls()">✕</button><h2>Ayarlar</h2>
+<p>API anahtarları yalnızca bu telefonda saklanır.</p>
+<p>TMDB<input id="k1" value="${E(K.tmdb)}"></p><p>OMDb<input id="k2" value="${E(K.omdb)}"></p><p>RAWG<input id="k3" value="${E(K.rawg)}"></p>
+<div class="row"><button class="btn" onclick="sk()">Kaydet</button></div>
+<h3>Yedek</h3><div class="row"><button class="pill" onclick="bak()">Yedekle (Drive’a kaydet)</button></div>
+<div class="row"><label class="pill">Yedekten geri yükle<input type="file" accept=".json" onchange="rest(event)" hidden></label></div></div>`;$('#sheet').classList.add('o')}
+function sk(){K={tmdb:$('#k1').value.trim(),omdb:$('#k2').value.trim(),rawg:$('#k3').value.trim()};try{localStorage.setItem('k',JSON.stringify(K))}catch(e){}cls()}
+async function bak(){const f=new File([JSON.stringify({d:D})],'arsivim-yedek.json',{type:'application/json'});
+try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}}catch(e){if(e.name=='AbortError')return}
+const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click()}
+function rest(e){const f=e.target.files[0];if(!f)return;f.text().then(t=>{try{const o=JSON.parse(t);if(Array.isArray(o.d)){D=o.d;save();cls()}}catch(x){alert('Dosya okunamadı')}})}
+
+{const c=document.createElement('canvas');c.width=c.height=180;const x=c.getContext('2d');x.fillStyle='#1c1c1e';x.fillRect(0,0,180,180);x.font='100px serif';x.textAlign='center';x.textBaseline='middle';x.fillText('🎞️',90,95);const l=document.createElement('link');l.rel='apple-touch-icon';l.href=c.toDataURL();document.head.appendChild(l)}
+r();
+</script></body></html>
